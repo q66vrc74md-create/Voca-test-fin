@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>영어 단어 테스트지 생성기 (최종)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Tesseract.js OCR -->
+  <script src="https://unpkg.com/tesseract.js@v6.0.0/dist/tesseract.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Noto Sans KR",
+        sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #020617;
+      color: #e5e7eb;
+      text-align: center;
+    }
+
+    h1 {
+      margin-bottom: 4px;
+      font-size: 1.4rem;
+    }
+
+    p {
+      margin-top: 0;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+      color: #cbd5f5;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    input[type="file"] {
+      max-width: 260px;
+      font-size: 0.8rem;
+      color: #e5e7eb;
+    }
+
+    button {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      background: rgba(37, 99, 235, 0.95);
+      color: white;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: rgba(30, 64, 175, 1);
+    }
+
+    .mini-btn {
+      margin-top: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      background: rgba(15, 23, 42, 0.95);
+      color: #e5e7eb;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    .mini-btn:hover {
+      background: rgba(37, 99, 235, 0.9);
+    }
+
+    #status {
+      font-size: 0.85rem;
+      margin-top: 6px;
+      margin-bottom: 8px;
+      color: #e5e7eb;
+    }
+
+    #previewWrapper {
+      margin: 6px auto 10px;
+      max-width: 320px;
+    }
+
+    #preview {
+      display: none;
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+    }
+
+    .raw-box {
+      margin: 6px auto 14px;
+      max-width: 480px;
+      text-align: left;
+      font-size: 0.8rem;
+      color: #cbd5f5;
+    }
+
+    .raw-box textarea {
+      width: 100%;
+      min-height: 90px;
+      resize: vertical;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      background: #020617;
+      color: #e5e7eb;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      outline: none;
+    }
+
+    .raw-box textarea:focus {
+      border-color: #60a5fa;
+    }
+
+    .date-input {
+      margin-bottom: 10px;
+      font-size: 0.85rem;
+    }
+
+    .date-input input {
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      background: #020617;
+      color: #e5e7eb;
+      font-size: 0.8rem;
+    }
+
+    /* ==== A4 테스트지 ==== */
+    #testSheet {
+      width: 210mm;
+      height: 297mm;
+      background: white;
+      color: #111827;
+      margin: 16px auto;
+      border: 1px solid #e5e7eb;
+      box-sizing: border-box;
+
+      /* 위 3cm, 좌/우/아래 2cm 여백
+         (날짜 + 2cm 아래에 표가 오도록) */
+      padding: 30mm 20mm 20mm 20mm;
+    }
+
+    #dateRow {
+      text-align: center;
+      font-size: 11pt;
+      margin-bottom: 20mm;  /* 날짜와 표 사이 2cm */
+    }
+
+    #testSheet table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    #testSheet td {
+      border: 1px solid #d1d5db;
+      height: 8mm;          /* 두 번째 스샷 비슷한 줄 높이 */
+      padding: 2px 4px;
+      font-size: 10pt;
+      vertical-align: middle;
+    }
+
+    @page {
+      size: A4;
+      margin: 0;
+    }
+
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      .controls,
+      #previewWrapper,
+      #status,
+      .raw-box,
+      .date-input {
+        display: none !important;
+      }
+      #testSheet {
+        border: none;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>📘 영어 단어 테스트지 생성기</h1>
+  <p>영어 단어만 적힌 이미지(여러 장도 가능)를 올리면, 단어 순서를 섞어 A4 테스트지를 만들어줘.</p>
+
+  <div class="controls">
+    <input type="file" id="imageInput" accept="image/*" multiple />
+    <button id="shuffleBtn">랜덤으로 섞기</button>
+    <button id="makeSheetBtn">테스트지 만들기</button>
+    <button id="printBtn">프린트</button>
+  </div>
+
+  <div id="status">📷 영어 단어 리스트가 있는 이미지를 선택해줘. (여러 장 선택 가능)</div>
+
+  <div id="previewWrapper">
+    <img id="preview" alt="업로드된 이미지 미리보기" />
+  </div>
+
+  <div class="raw-box">
+    <div style="margin-bottom:4px;">🔍 인식된 원본 텍스트 (자동 추출 결과, 필요하면 여기서 고친 뒤 아래 버튼을 눌러)</div>
+    <textarea id="rawText" placeholder="예)\ncomplex\nstrikingly\nparamount\ninvariably\n..."></textarea>
+    <button id="parseBtn" class="mini-btn">텍스트에서 단어 다시 읽기</button>
+  </div>
+
+  <div class="date-input">
+    인쇄할 날짜:
+    <input type="date" id="dateInput" />
+  </div>
+
+  <div id="testSheet">
+    <!-- JS가 여기에 날짜 + 표를 그려줌 -->
+  </div>
+
+  <script>
+    const imageInput = document.getElementById("imageInput");
+    const preview = document.getElementById("preview");
+    const statusText = document.getElementById("status");
+    const rawText = document.getElementById("rawText");
+    const dateInput = document.getElementById("dateInput");
+    const testSheet = document.getElementById("testSheet");
+
+    const shuffleBtn = document.getElementById("shuffleBtn");
+    const makeSheetBtn = document.getElementById("makeSheetBtn");
+    const printBtn = document.getElementById("printBtn");
+    const parseBtn = document.getElementById("parseBtn");
+
+    let vocabList = [];    // ["mobilize", "deflect", ...]
+    let shuffledList = []; // 섞인 배열
+    let isProcessing = false;
+
+    // 영어 단어 정리: 영어 알파벳, 공백, ' 만 남기고 다 제거
+    function cleanEnglish(line) {
+      return line
+        .replace(/[^A-Za-z' ]/g, "")  // 영어/공백/' 외 제거
+        .replace(/\s{2,}/g, " ")      // 중복 공백 제거
+        .trim();
+    }
+
+    // rawText에 있는 내용으로 vocabList 다시 구성
+    function parseFromRaw() {
+      const text = rawText.value || "";
+      const lines = text.split(/\r?\n/);
+      const words = [];
+
+      for (let line of lines) {
+        const cleaned = cleanEnglish(line);
+        if (!cleaned) continue;
+        words.push(cleaned);
+      }
+
+      vocabList = words;
+      shuffledList = [...vocabList];
+      statusText.textContent = `✅ 텍스트에서 ${vocabList.length}개의 단어를 읽었어.`;
+    }
+
+    parseBtn.addEventListener("click", () => {
+      if (!rawText.value.trim()) {
+        alert("텍스트가 비어 있어. 이미지에서 인식하거나 직접 단어를 입력해줘!");
+        return;
+      }
+      parseFromRaw();
+    });
+
+    imageInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      if (isProcessing) return;
+
+      // 미리보기: 첫 번째 이미지만
+      preview.src = URL.createObjectURL(files[0]);
+      preview.style.display = "block";
+
+      isProcessing = true;
+      statusText.textContent = `🧠 ${files.length}개의 이미지에서 영어 단어를 인식 중...`;
+
+      let combinedText = "";
+
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          statusText.textContent = `🧠 (${i + 1}/${files.length}) 인식 중...`;
+
+          const result = await Tesseract.recognize(file, "eng", {
+            tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz '",
+            dpi: 300,
+            psm: 6,
+            logger: (m) => {
+              if (m.status === "recognizing text") {
+                const p = Math.round((m.progress || 0) * 100);
+                statusText.textContent = `(${i + 1}/${files.length}) 인식 중... ${p}%`;
+              }
+            },
+          });
+
+          combinedText += (result.data.text || "") + "\n";
+        }
+
+        rawText.value = combinedText;
+        parseFromRaw();
+
+        statusText.textContent =
+          `✅ ${files.length}개 이미지에서 단어를 합쳐서 불러왔어. 필요하면 텍스트를 고친 뒤 '텍스트에서 단어 다시 읽기'를 눌러도 돼.`;
+      } catch (err) {
+        console.error(err);
+        statusText.textContent =
+          "⚠️ 인식 중 오류가 발생했어. 이미지가 너무 흐리거나 글자가 섞여 있을 수 있어.";
+      } finally {
+        isProcessing = false;
+      }
+    });
+
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    shuffleBtn.addEventListener("click", () => {
+      if (vocabList.length === 0) {
+        alert("먼저 단어를 읽어와야 해! (이미지 업로드나 텍스트 입력 후 버튼 클릭)");
+        return;
+      }
+      shuffledList = shuffleArray(vocabList);
+      statusText.textContent = "🔀 단어 순서를 랜덤으로 섞었어.";
+    });
+
+    function makeSheet() {
+      if (shuffledList.length === 0) {
+        alert("먼저 단어를 읽어오고, 필요하면 랜덤으로 섞어줘!");
+        return;
+      }
+
+      const rows = 25;
+      const maxItems = rows * 2; // 50개까지만 사용
+      const list = shuffledList.slice(0, maxItems); // 넘는 건 버림
+
+      // 부족하면 빈 문자열로 채워서 표 모양 유지
+      while (list.length < maxItems) list.push("");
+
+      const selectedDate = dateInput.value;
+      const dateStr = selectedDate ? selectedDate : "________";
+
+      let html = "";
+      html += `<div id="dateRow">날짜: ${dateStr}</div>`;
+      html += `<table>`;
+
+      for (let r = 0; r < rows; r++) {
+        html += "<tr>";
+
+        // 왼쪽 단어 (1열)
+        const leftIdx = r;
+        const leftWord = list[leftIdx] || "";
+        html += `<td>${leftWord}</td>`;
+
+        // 왼쪽 답칸 (2열)
+        html += `<td></td>`;
+
+        // 오른쪽 단어 (3열)
+        const rightIdx = r + rows;
+        const rightWord = list[rightIdx] || "";
+        html += `<td>${rightWord}</td>`;
+
+        // 오른쪽 답칸 (4열)
+        html += `<td></td>`;
+
+        html += "</tr>";
+      }
+
+      html += "</table>";
+      testSheet.innerHTML = html;
+    }
+
+    makeSheetBtn.addEventListener("click", () => {
+      makeSheet();
+      statusText.textContent = "✏️ 영어 단어만 들어간 테스트지를 만들었어.";
+    });
+
+    printBtn.addEventListener("click", () => {
+      if (!testSheet.innerHTML.trim()) {
+        alert("먼저 '테스트지 만들기' 버튼을 눌러서 시험지를 만들어줘!");
+        return;
+      }
+      window.print();
+    });
+  </script>
+</body>
+</html>
